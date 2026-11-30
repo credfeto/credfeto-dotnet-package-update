@@ -12,20 +12,20 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Security
 ### Added
 ### Fixed
-- Replace deprecated ::set-env GitHub Actions workflow command with writes to the GITHUB_ENV environment file, so package update output is no longer silently dropped
-- Fix build-pre-release CI failures caused by two pre-existing Roslyn analyzer errors (FFS0024, MA0051) that suppression attributes were not actually clearing
-- PackageReference elements that specify their version via a <Version> child element (instead of a Version attribute) are no longer silently skipped when enumerating or updating packages
-- Fix build-pre-release CI failures caused by FunFair.BuildCheck's canonical-xunit-package and IncludeAssets policies: switch test projects to xunit.v3.aot.mtp-v2, bump FunFair.Test.Common/FunFair.Test.Source.Generator to 6.4.5.2739 and NSubstitute to 6.2.0 to resolve the resulting duplicate-type and version-downgrade conflicts, add the AOT test dispatcher FunFair.Test.Source.Generator now requires on EquatableObjectTestBase-derived test classes, and mark instance-data-free test methods static per CA1822
+- Replace deprecated ::set-env workflow command with GITHUB_ENV writes so update output isn't dropped
+- Fix build-pre-release CI failures from Roslyn analyzer errors (FFS0024, MA0051) not suppressed
+- PackageReference elements with a <Version> child element are no longer skipped when updating
+- Fix build-pre-release CI failures from FunFair.BuildCheck policies; tests use xunit.v3.aot.mtp-v2
 ### Changed
 - SDK - Updated DotNet SDK to 11.0.100
-- Target .NET 11.0 exclusively with runtime async enabled for all projects, pinned to SDK 11.0.100-rc.3.26522.148, and remove the redundant Microsoft.Extensions.Logging.Abstractions PackageReference
-- Command-line parsing replaced with System.CommandLine 3.0.0: --help and --version now exit successfully, and invalid arguments report the actual parse error
-- updatepackages is now published as a trimmed native AOT executable for linux-x64, with a platform-independent fallback tool package for other platforms
-- Dependencies - Updated NuGet.Protocol to 8.0.0 and pinned System.Security.Cryptography.Pkcs to 11.0.0 to address known vulnerabilities in the transitive version
+- Target .NET 11.0 only with runtime async; drop redundant Microsoft.Extensions.Logging.Abstractions
+- Command-line parsing replaced with System.CommandLine 3.0.0; --help/--version exit successfully
+- updatepackages is now a trimmed native AOT linux-x64 executable with a platform-independent fallback
+- Dependencies - Updated NuGet.Protocol to 8.0.0; pinned System.Security.Cryptography.Pkcs to 11.0.0
 ### Deprecated
 ### Removed
 - CommandLineParser dependency removed from the tool
-- Tool packages for win-x64, win-arm64, osx-x64, osx-arm64 and linux-arm64 are no longer published; only linux-x64 and a platform-independent package are provided
+- Tool packages are now published only for linux-x64 plus a platform-independent package
 ### Deployment Changes
 
 <!--
@@ -41,23 +41,23 @@ Releases that have at least been deployed to staging, BUT NOT necessarily releas
 ### Fixed
 - Remove tracked JetBrains IDE files (.idea) that were committed despite being gitignored
 - Add missing YAML document start marker to GitVersion.yml for ansible-lint compliance
-- CI workflow fixes: add checkout before local actions, skip SOURCE_PUSH_TOKEN-dependent jobs for Dependabot PRs
-- Prevent crash when a PackageReference or SDK version attribute contains an unparseable value such as an MSBuild property, version range, or floating version
-- Avoid re-querying the registry for every package when only some package ids are missing from the version cache
-- NuGet source failures during package updates are now reported individually, naming every failed source and reason, instead of a single opaque exception
-- Concurrent package version lookups across NuGet feeds no longer silently drop the highest version when two feeds race to update the same package
-- Saved .csproj files now always end with exactly one newline, matching pre-commit's end-of-file-fixer expectation
-- Package version lookups no longer pick an older version when NuGet feeds disagree on package-id casing
-- Merged package versions across NuGet feeds now keep the package id casing of whichever feed supplied the winning version, in both the live registry lookup and the on-disk version cache
+- CI workflow fixes: checkout before local actions, skip token-dependent jobs for Dependabot PRs
+- Prevent crash on unparseable PackageReference or SDK version values such as MSBuild properties
+- Avoid re-querying the registry for every package when only some ids are missing from the cache
+- NuGet source failures during updates are now reported individually with each source and reason
+- Concurrent version lookups across NuGet feeds no longer drop the highest version when racing
+- Saved .csproj files now always end with exactly one newline, matching pre-commit's end-of-file-fixer
+- Package version lookups no longer pick an older version when NuGet feeds disagree on id casing
+- Merged package versions keep the id casing of the feed that supplied the winning version
 ### Changed
 - Updated DotNet SDK to 10.0.300
 - Renamed Credfeto.Package.Test to Credfeto.Package.Tests to follow the .Tests naming convention
-- Use PackageMetadataResource.GetMetadataAsync for exact package id lookup instead of SearchAsync with take: int.MaxValue
-- Avoid re-parsing and re-sorting all package versions on every package update; check package presence directly against the raw XML elements instead
-- Reuse each NuGet source's SourceRepository across package lookups instead of rebuilding it per package, restoring NuGet's resource and HTTP caching.
+- Use PackageMetadataResource.GetMetadataAsync for exact package id lookup instead of SearchAsync
+- Avoid re-parsing and re-sorting all package versions on every update; check the raw XML directly
+- Reuse each NuGet source's SourceRepository across lookups, restoring NuGet's resource/HTTP caching.
 - SDK - Updated DotNet SDK to 10.0.302
 - Drop support for .NET 9.0; target .NET 10.0 exclusively
-- Improve performance of PackageCache.GetVersions by probing the cache dictionary directly instead of scanning it for every requested package id
+- Improve PackageCache.GetVersions performance by probing the cache dictionary directly
 
 ## [1.10.217] - 2026-04-09
 ### Changed
@@ -1184,7 +1184,7 @@ Releases that have at least been deployed to staging, BUT NOT necessarily releas
 - Dependencies - Updated FunFair.Test.Common to 6.1.3.87
 - Dependencies - Updated Meziantou.Analyzer to 2.0.71
 - Dependencies - Updated SonarAnalyzer.CSharp to 9.6.0.74858
-- Always pick the latest version of the package no matter which feed it is in - don't bail out on the first
+- Always pick the latest package version across all feeds instead of stopping at the first
 
 ## [1.10.27] - 2023-07-09
 ### Changed
@@ -1198,19 +1198,19 @@ Releases that have at least been deployed to staging, BUT NOT necessarily releas
 ## [1.10.26] - 2023-06-27
 ### Changed
 - Dependencies - Updated SonarAnalyzer.CSharp to 9.4.0.72892
-- Dependencies - Updated AsyncFixer to Tool 'powershell' (version '7.3.4') was restored. Available commands: pwsh Tool 'funfair.buildcheck' (version '474.0.3.39') was restored. Available commands: buildcheck Tool 'funfair.buildversion' (version '6.2.2.41') was restored. Available commands: buildversion Tool 'credfeto.changelog.cmd' (version '1.10.10.57') was restored. Available commands: changelog Tool 'credfeto.package.update' (version '1.10.25.54') was restored. Available commands: updatepackages Tool 'jetbrains.resharper.globaltools' (version '2023.1.2') was restored. Available commands: jb  Restore was successful.
-- Dependencies - Updated codecracker.CSharp to Tool 'powershell' (version '7.3.4') was restored. Available commands: pwsh Tool 'funfair.buildcheck' (version '474.0.3.39') was restored. Available commands: buildcheck Tool 'funfair.buildversion' (version '6.2.2.41') was restored. Available commands: buildversion Tool 'credfeto.changelog.cmd' (version '1.10.10.57') was restored. Available commands: changelog Tool 'credfeto.package.update' (version '1.10.25.54') was restored. Available commands: updatepackages Tool 'jetbrains.resharper.globaltools' (version '2023.1.2') was restored. Available commands: jb  Restore was successful.
-- Dependencies - Updated Credfeto.Enumeration.Source.Generation to Tool 'powershell' (version '7.3.4') was restored. Available commands: pwsh Tool 'funfair.buildcheck' (version '474.0.3.39') was restored. Available commands: buildcheck Tool 'funfair.buildversion' (version '6.2.2.41') was restored. Available commands: buildversion Tool 'credfeto.changelog.cmd' (version '1.10.10.57') was restored. Available commands: changelog Tool 'credfeto.package.update' (version '1.10.25.54') was restored. Available commands: updatepackages Tool 'jetbrains.resharper.globaltools' (version '2023.1.2') was restored. Available commands: jb  Restore was successful.
-- Dependencies - Updated CSharpIsNullAnalyzer to Tool 'powershell' (version '7.3.4') was restored. Available commands: pwsh Tool 'funfair.buildcheck' (version '474.0.3.39') was restored. Available commands: buildcheck Tool 'funfair.buildversion' (version '6.2.2.41') was restored. Available commands: buildversion Tool 'credfeto.changelog.cmd' (version '1.10.10.57') was restored. Available commands: changelog Tool 'credfeto.package.update' (version '1.10.25.54') was restored. Available commands: updatepackages Tool 'jetbrains.resharper.globaltools' (version '2023.1.2') was restored. Available commands: jb  Restore was successful.
-- Dependencies - Updated FunFair.CodeAnalysis to Tool 'powershell' (version '7.3.4') was restored. Available commands: pwsh Tool 'funfair.buildcheck' (version '474.0.3.39') was restored. Available commands: buildcheck Tool 'funfair.buildversion' (version '6.2.2.41') was restored. Available commands: buildversion Tool 'credfeto.changelog.cmd' (version '1.10.10.57') was restored. Available commands: changelog Tool 'credfeto.package.update' (version '1.10.25.54') was restored. Available commands: updatepackages Tool 'jetbrains.resharper.globaltools' (version '2023.1.2') was restored. Available commands: jb  Restore was successful.
-- Dependencies - Updated Microsoft.VisualStudio.Threading.Analyzers to Tool 'powershell' (version '7.3.4') was restored. Available commands: pwsh Tool 'funfair.buildcheck' (version '474.0.3.39') was restored. Available commands: buildcheck Tool 'funfair.buildversion' (version '6.2.2.41') was restored. Available commands: buildversion Tool 'credfeto.changelog.cmd' (version '1.10.10.57') was restored. Available commands: changelog Tool 'credfeto.package.update' (version '1.10.25.54') was restored. Available commands: updatepackages Tool 'jetbrains.resharper.globaltools' (version '2023.1.2') was restored. Available commands: jb  Restore was successful.
-- Dependencies - Updated Nullable.Extended.Analyzer to Tool 'powershell' (version '7.3.4') was restored. Available commands: pwsh Tool 'funfair.buildcheck' (version '474.0.3.39') was restored. Available commands: buildcheck Tool 'funfair.buildversion' (version '6.2.2.41') was restored. Available commands: buildversion Tool 'credfeto.changelog.cmd' (version '1.10.10.57') was restored. Available commands: changelog Tool 'credfeto.package.update' (version '1.10.25.54') was restored. Available commands: updatepackages Tool 'jetbrains.resharper.globaltools' (version '2023.1.2') was restored. Available commands: jb  Restore was successful.
-- Dependencies - Updated NSubstitute.Analyzers.CSharp to Tool 'powershell' (version '7.3.4') was restored. Available commands: pwsh Tool 'funfair.buildcheck' (version '474.0.3.39') was restored. Available commands: buildcheck Tool 'funfair.buildversion' (version '6.2.2.41') was restored. Available commands: buildversion Tool 'credfeto.changelog.cmd' (version '1.10.10.57') was restored. Available commands: changelog Tool 'credfeto.package.update' (version '1.10.25.54') was restored. Available commands: updatepackages Tool 'jetbrains.resharper.globaltools' (version '2023.1.2') was restored. Available commands: jb  Restore was successful.
-- Dependencies - Updated Philips.CodeAnalysis.DuplicateCodeAnalyzer to Tool 'powershell' (version '7.3.4') was restored. Available commands: pwsh Tool 'funfair.buildcheck' (version '474.0.3.39') was restored. Available commands: buildcheck Tool 'funfair.buildversion' (version '6.2.2.41') was restored. Available commands: buildversion Tool 'credfeto.changelog.cmd' (version '1.10.10.57') was restored. Available commands: changelog Tool 'credfeto.package.update' (version '1.10.25.54') was restored. Available commands: updatepackages Tool 'jetbrains.resharper.globaltools' (version '2023.1.2') was restored. Available commands: jb  Restore was successful.
-- Dependencies - Updated Philips.CodeAnalysis.MaintainabilityAnalyzers to Tool 'powershell' (version '7.3.4') was restored. Available commands: pwsh Tool 'funfair.buildcheck' (version '474.0.3.39') was restored. Available commands: buildcheck Tool 'funfair.buildversion' (version '6.2.2.41') was restored. Available commands: buildversion Tool 'credfeto.changelog.cmd' (version '1.10.10.57') was restored. Available commands: changelog Tool 'credfeto.package.update' (version '1.10.25.54') was restored. Available commands: updatepackages Tool 'jetbrains.resharper.globaltools' (version '2023.1.2') was restored. Available commands: jb  Restore was successful.
-- Dependencies - Updated Roslynator.Analyzers to Tool 'powershell' (version '7.3.4') was restored. Available commands: pwsh Tool 'funfair.buildcheck' (version '474.0.3.39') was restored. Available commands: buildcheck Tool 'funfair.buildversion' (version '6.2.2.41') was restored. Available commands: buildversion Tool 'credfeto.changelog.cmd' (version '1.10.10.57') was restored. Available commands: changelog Tool 'credfeto.package.update' (version '1.10.25.54') was restored. Available commands: updatepackages Tool 'jetbrains.resharper.globaltools' (version '2023.1.2') was restored. Available commands: jb  Restore was successful.
-- Dependencies - Updated SecurityCodeScan.VS2019 to Tool 'powershell' (version '7.3.4') was restored. Available commands: pwsh Tool 'funfair.buildcheck' (version '474.0.3.39') was restored. Available commands: buildcheck Tool 'funfair.buildversion' (version '6.2.2.41') was restored. Available commands: buildversion Tool 'credfeto.changelog.cmd' (version '1.10.10.57') was restored. Available commands: changelog Tool 'credfeto.package.update' (version '1.10.25.54') was restored. Available commands: updatepackages Tool 'jetbrains.resharper.globaltools' (version '2023.1.2') was restored. Available commands: jb  Restore was successful.
-- Dependencies - Updated SmartAnalyzers.CSharpExtensions.Annotations to Tool 'powershell' (version '7.3.4') was restored. Available commands: pwsh Tool 'funfair.buildcheck' (version '474.0.3.39') was restored. Available commands: buildcheck Tool 'funfair.buildversion' (version '6.2.2.41') was restored. Available commands: buildversion Tool 'credfeto.changelog.cmd' (version '1.10.10.57') was restored. Available commands: changelog Tool 'credfeto.package.update' (version '1.10.25.54') was restored. Available commands: updatepackages Tool 'jetbrains.resharper.globaltools' (version '2023.1.2') was restored. Available commands: jb  Restore was successful.
+- Dependencies - Updated AsyncFixer
+- Dependencies - Updated codecracker.CSharp
+- Dependencies - Updated Credfeto.Enumeration.Source.Generation
+- Dependencies - Updated CSharpIsNullAnalyzer
+- Dependencies - Updated FunFair.CodeAnalysis
+- Dependencies - Updated Microsoft.VisualStudio.Threading.Analyzers
+- Dependencies - Updated Nullable.Extended.Analyzer
+- Dependencies - Updated NSubstitute.Analyzers.CSharp
+- Dependencies - Updated Philips.CodeAnalysis.DuplicateCodeAnalyzer
+- Dependencies - Updated Philips.CodeAnalysis.MaintainabilityAnalyzers
+- Dependencies - Updated Roslynator.Analyzers
+- Dependencies - Updated SecurityCodeScan.VS2019
+- Dependencies - Updated SmartAnalyzers.CSharpExtensions.Annotations
 - Dependencies - Updated Meziantou.Analyzer to 2.0.62
 - Dependencies - Updated Microsoft.NET.Test.Sdk to 17.6.3
 
@@ -1381,7 +1381,7 @@ Releases that have at least been deployed to staging, BUT NOT necessarily releas
 
 ## [1.10.0] - 2022-11-04
 ### Added
-- Added optional package cache to avoid querying nuget constantly in scripted runs for the same package
+- Added optional package cache to avoid querying nuget repeatedly in scripted runs
 ### Changed
 - FF-1429 - Updated Meziantou.Analyzer to 1.0.744
 - FF-1429 - Updated Roslynator.Analyzers to 4.1.2
@@ -1528,7 +1528,7 @@ Releases that have at least been deployed to staging, BUT NOT necessarily releas
 
 ## [1.3.0] 2020-10-26
 ### Added
-- Added support for updating one package or a group of packages with the same prefix e.g. Microsoft.Extensions
+- Added support for updating one package or a prefix group of packages e.g. Microsoft.Extensions
 
 ## [1.2.0] 2020-10-26
 ### Changed
