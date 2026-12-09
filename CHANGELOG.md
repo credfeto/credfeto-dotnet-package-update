@@ -17,7 +17,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - PackageReference elements with a <Version> child element are no longer skipped when updating
 - Fix build-pre-release CI failures from FunFair.BuildCheck policies; tests use xunit.v3.aot.mtp-v2
 ### Changed
-- SDK - Updated DotNet SDK to 11.0.100
+- SDK - Updated DotNet SDK to 11.0.101
 - Target .NET 11.0 only with runtime async; drop redundant Microsoft.Extensions.Logging.Abstractions
 - Command-line parsing replaced with System.CommandLine 3.0.0; --help/--version exit successfully
 - updatepackages is now a trimmed native AOT linux-x64 executable with a platform-independent fallback
