@@ -243,7 +243,7 @@ public sealed class PackageUpdater : IPackageUpdater
         CancellationToken cancellationToken
     )
     {
-        IReadOnlyList<string> projectFileNames = FindProjects(basePath);
+        IReadOnlyList<string> projectFileNames = FindProjectFileNames(basePath);
 
         IReadOnlyList<IProject?> loadedProjects = await Task.WhenAll(
             projectFileNames.Select(fileName =>
@@ -259,7 +259,7 @@ public sealed class PackageUpdater : IPackageUpdater
         return this._projectLoader.LoadAsync(path: fileName, cancellationToken: cancellationToken).AsTask();
     }
 
-    private static IReadOnlyList<string> FindProjects(string folder)
+    private static IReadOnlyList<string> FindProjectFileNames(string folder)
     {
         return
         [
