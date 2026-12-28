@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Credfeto.Package.Exceptions;
 using Credfeto.Package.Services;
 using FunFair.Test.Common;
 using Microsoft.Extensions.Logging;
@@ -81,9 +82,9 @@ public sealed class PackageUpdaterTests : LoggingFolderCleanupTestBase
         await this.CreateDummyCsprojAsync();
 
         IProject mockProject = GetSubstitute<IProject>();
-        mockProject.Packages.Returns(
-            [new PackageVersion(packageId: "Other.Package", version: new NuGetVersion("1.0.0"))]
-        );
+        mockProject.Packages.Returns([
+            new PackageVersion(packageId: "Other.Package", version: new NuGetVersion("1.0.0")),
+        ]);
 
         IPackageRegistry packageRegistry = GetSubstitute<IPackageRegistry>();
         IPackageCache packageCache = GetSubstitute<IPackageCache>();
@@ -114,9 +115,9 @@ public sealed class PackageUpdaterTests : LoggingFolderCleanupTestBase
         PackageVersion installedVersion = new(packageId: "test.package", version: new NuGetVersion("1.0.0"));
 
         IProject mockProject = GetSubstitute<IProject>();
-        mockProject.Packages.Returns(
-            [new PackageVersion(packageId: "test.package", version: new NuGetVersion("1.0.0"))]
-        );
+        mockProject.Packages.Returns([
+            new PackageVersion(packageId: "test.package", version: new NuGetVersion("1.0.0")),
+        ]);
 
         IPackageCache packageCache = GetSubstitute<IPackageCache>();
         packageCache.GetVersions(Arg.Any<IReadOnlyList<string>>()).Returns([installedVersion]);
@@ -148,9 +149,9 @@ public sealed class PackageUpdaterTests : LoggingFolderCleanupTestBase
         PackageVersion newVersion = new(packageId: "test.package", version: new NuGetVersion("2.0.0"));
 
         IProject mockProject = GetSubstitute<IProject>();
-        mockProject.Packages.Returns(
-            [new PackageVersion(packageId: "test.package", version: new NuGetVersion("1.0.0"))]
-        );
+        mockProject.Packages.Returns([
+            new PackageVersion(packageId: "test.package", version: new NuGetVersion("1.0.0")),
+        ]);
         mockProject.UpdatePackage(Arg.Any<PackageVersion>()).Returns(true);
         mockProject.Changed.Returns(true);
 
@@ -249,9 +250,9 @@ public sealed class PackageUpdaterTests : LoggingFolderCleanupTestBase
         await this.CreateDummyCsprojAsync();
 
         IProject mockProject = GetSubstitute<IProject>();
-        mockProject.Packages.Returns(
-            [new PackageVersion(packageId: "test.package", version: new NuGetVersion("1.0.0"))]
-        );
+        mockProject.Packages.Returns([
+            new PackageVersion(packageId: "test.package", version: new NuGetVersion("1.0.0")),
+        ]);
 
         IPackageCache packageCache = GetSubstitute<IPackageCache>();
         packageCache.GetVersions(Arg.Any<IReadOnlyList<string>>()).Returns([]);
@@ -271,6 +272,100 @@ public sealed class PackageUpdaterTests : LoggingFolderCleanupTestBase
         );
 
         Assert.Empty(result);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WithExcludedPackage_DoesNotQueryRegistryForExcludedPackage()
+    {
+        await this.CreateDummyCsprojAsync();
+
+        IProject mockProject = GetSubstitute<IProject>();
+        mockProject.Packages.Returns([
+            new PackageVersion(packageId: "test.included", version: new NuGetVersion("1.0.0")),
+            new PackageVersion(packageId: "test.excluded", version: new NuGetVersion("1.0.0")),
+        ]);
+
+        IPackageCache packageCache = GetSubstitute<IPackageCache>();
+        packageCache.GetVersions(Arg.Any<IReadOnlyList<string>>()).Returns([]);
+
+        IPackageRegistry packageRegistry = GetSubstitute<IPackageRegistry>();
+        packageRegistry
+            .FindPackagesAsync(
+                Arg.Any<IReadOnlyList<string>>(),
+                Arg.Any<IReadOnlyList<string>>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns([]);
+
+        PackageUpdater updater = this.CreateUpdater(
+            projectLoader: new StaticProjectLoader(mockProject),
+            packageRegistry: packageRegistry,
+            packageCache: packageCache
+        );
+        PackageUpdateConfiguration config = new(
+            PackageMatch: new PackageMatch(PackageId: "test", Prefix: true),
+            ExcludedPackages: [new PackageMatch(PackageId: "test.excluded", Prefix: false)]
+        );
+
+        IReadOnlyList<PackageVersion> result = await updater.UpdateAsync(
+            basePath: this.TempFolder,
+            configuration: config,
+            packageSources: NO_PACKAGE_SOURCES,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Empty(result);
+        await packageRegistry
+            .Received(1)
+            .FindPackagesAsync(
+                Arg.Is<IReadOnlyList<string>>(ids =>
+                    ids.Count == 1 && StringComparer.OrdinalIgnoreCase.Equals(x: "test.included", y: ids[0])
+                ),
+                Arg.Any<IReadOnlyList<string>>(),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WhenProjectFailsToUpdatePackage_ThrowsUpdateFailedException()
+    {
+        await this.CreateDummyCsprojAsync();
+
+        PackageVersion newVersion = new(packageId: "test.package", version: new NuGetVersion("2.0.0"));
+
+        IProject mockProject = GetSubstitute<IProject>();
+        mockProject.Packages.Returns([
+            new PackageVersion(packageId: "test.package", version: new NuGetVersion("1.0.0")),
+        ]);
+        mockProject.UpdatePackage(Arg.Any<PackageVersion>()).Returns(false);
+        mockProject.FileName.Returns("Test.csproj");
+
+        IPackageCache packageCache = GetSubstitute<IPackageCache>();
+        packageCache.GetVersions(Arg.Any<IReadOnlyList<string>>()).Returns([]);
+
+        PackageUpdater updater = this.CreateUpdater(
+            projectLoader: new StaticProjectLoader(mockProject),
+            packageRegistry: new StaticPackageRegistry([newVersion]),
+            packageCache: packageCache
+        );
+        PackageUpdateConfiguration config = MakeConfig("test.package");
+
+        UpdateFailedException exception = await Assert.ThrowsAsync<UpdateFailedException>(() =>
+            updater
+                .UpdateAsync(
+                    basePath: this.TempFolder,
+                    configuration: config,
+                    packageSources: NO_PACKAGE_SOURCES,
+                    cancellationToken: this.CancellationToken()
+                )
+                .AsTask()
+        );
+
+        Assert.Equal(
+            expected: "Attempted update test.package from 1.0.0 to 2.0.0 in Test.csproj failed.",
+            actual: exception.Message
+        );
+        await mockProject.DidNotReceive().SaveAsync(Arg.Any<CancellationToken>());
     }
 
     private sealed class StaticProjectLoader : IProjectLoader
