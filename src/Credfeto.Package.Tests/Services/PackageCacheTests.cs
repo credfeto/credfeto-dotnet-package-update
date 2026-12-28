@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Credfeto.Package.Services;
 using FunFair.Test.Common;
@@ -20,6 +21,24 @@ public sealed class PackageCacheTests : LoggingFolderCleanupTestBase
         ILogger<PackageCache> logger = this.GetTypedLogger<PackageCache>();
 
         return new PackageCache(logger);
+    }
+
+    private async Task AssertLoadFailsWithInvalidJsonTokenAsync(string contents)
+    {
+        PackageCache cache = this.CreateCache();
+        string filePath = Path.Combine(this.TempFolder, "cache-invalid.json");
+        await File.WriteAllTextAsync(path: filePath, contents: contents, cancellationToken: this.CancellationToken());
+
+        JsonException exception = await Assert.ThrowsAsync<JsonException>(() =>
+            cache.LoadAsync(fileName: filePath, cancellationToken: this.CancellationToken()).AsTask()
+        );
+
+        Assert.Contains(
+            expectedSubstring: "Invalid Json token",
+            actualString: exception.Message,
+            comparisonType: StringComparison.Ordinal
+        );
+        Assert.Empty(cache.GetAll());
     }
 
     [Fact]
@@ -111,13 +130,11 @@ public sealed class PackageCacheTests : LoggingFolderCleanupTestBase
         IReadOnlyList<PackageVersion> result = cache.GetVersions(["Third.Package", "First.Package"]);
 
         Assert.Equal(expected: 2, actual: result.Count);
-        Assert.Contains(
-            result,
-            p => StringComparer.Ordinal.Equals(p.PackageId, "First.Package") && p.Version == new NuGetVersion("1.0.0")
+        Assert.Contains(result, p =>
+            StringComparer.Ordinal.Equals(p.PackageId, "First.Package") && p.Version == new NuGetVersion("1.0.0")
         );
-        Assert.Contains(
-            result,
-            p => StringComparer.Ordinal.Equals(p.PackageId, "Third.Package") && p.Version == new NuGetVersion("3.0.0")
+        Assert.Contains(result, p =>
+            StringComparer.Ordinal.Equals(p.PackageId, "Third.Package") && p.Version == new NuGetVersion("3.0.0")
         );
     }
 
@@ -256,6 +273,18 @@ public sealed class PackageCacheTests : LoggingFolderCleanupTestBase
         Assert.Single(result);
         Assert.Equal(expected: "TestPackage", actual: result[0].PackageId);
         Assert.Equal(expected: new NuGetVersion("1.0.0"), actual: result[0].Version);
+    }
+
+    [Fact]
+    public Task LoadAsync_WhenFileIsNotAJsonObject_ThrowsJsonException()
+    {
+        return this.AssertLoadFailsWithInvalidJsonTokenAsync("[]");
+    }
+
+    [Fact]
+    public Task LoadAsync_WhenPackageVersionIsNull_ThrowsJsonException()
+    {
+        return this.AssertLoadFailsWithInvalidJsonTokenAsync("{\"TestPackage\":null}");
     }
 
     [Fact]
